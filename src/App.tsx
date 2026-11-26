@@ -140,7 +140,38 @@ export default function App() {
   const [weightLogs, setWeightLogs] = useState<WeightLog[]>(INITIAL_WEIGHT_LOGS);
   const [scaleLiveWeight, setScaleLiveWeight] = useState<number>(4.85);
   const [unauthorizedNotice, setUnauthorizedNotice] = useState<string | null>(null);
+  // Fetch live IoT readings from the deployed backend
+useEffect(() => {
+  let isMounted = true;
 
+  const fetchIoTReadings = async () => {
+    try {
+      const response = await fetch('/api/iot/logs');
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch IoT readings');
+      }
+
+      const data = await response.json();
+
+      if (isMounted && data.success) {
+        setScaleLiveWeight(Number(data.liveWeight));
+        setWeightLogs(data.logs as WeightLog[]);
+      }
+    } catch (error) {
+      console.error('IoT polling error:', error);
+    }
+  };
+
+  fetchIoTReadings();
+
+  const interval = setInterval(fetchIoTReadings, 2000);
+
+  return () => {
+    isMounted = false;
+    clearInterval(interval);
+  };
+}, []);
   // Auth Modal State
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authDefaultRole, setAuthDefaultRole] = useState<Role>('resident');
@@ -482,9 +513,20 @@ export default function App() {
   };
 
   const handlePostScaleTelemetry = (log: WeightLog) => {
-    setWeightLogs([log, ...weightLogs]);
-    setScaleLiveWeight(log.weightKg);
-  };
+  setWeightLogs(prev => [log, ...prev]);
+  setScaleLiveWeight(log.weightKg);
+
+  // Send simulator telemetry to the deployed backend
+  fetch('/api/iot/weight-reading', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(log)
+  }).catch(error => {
+    console.error('Failed to send IoT telemetry:', error);
+  });
+};
 
   return (
     <div className="min-h-screen bg-slate-100/70 text-slate-900 font-sans antialiased flex flex-col selection:bg-emerald-500 selection:text-slate-950 overflow-x-hidden w-full">
